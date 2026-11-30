@@ -89,7 +89,7 @@ static void wait_ms(uint32_t n)
 /* ---- screen: ST7789 240x240, RGB565 sent high byte first ---- */
 static void lcd_cmd(uint8_t c, const uint8_t *d, uint32_t n)
 {
-    static uint8_t buf[4];
+    static uint8_t buf[16];                     /* (the longest: a gamma curve, 14 bytes) */
     uint32_t i;
     fm1_lcd_send_cmd(c);
     fm1_lcd_wait();
@@ -103,20 +103,51 @@ static void lcd_cmd(uint8_t c, const uint8_t *d, uint32_t n)
     fm1_lcd_deselect();
 }
 
+/* The ST7789V's whole setup as the FM-1's own firmware sends it, in its order (as Felucca 1.8.4, c614d5a): newer
+ * FM-1s (the logo under the screen) show washed-out colours, reds as pale yellow, with the power-on voltage and gamma;
+ * the first FM-1s look the same. Format: cmd, n, n data bytes; cmd 0x00 = wait (data byte: ms). */
+static const uint8_t LCD_SEQ[] = {
+    0x01, 0,                                    /* SWRESET */
+    0x00, 1, 150,
+    0x28, 0,                                    /* DISPOFF */
+    0x00, 1, 100,
+    0x11, 0,                                    /* SLPOUT */
+    0x00, 1, 120,
+    0xB2, 5, 0x0C, 0x0C, 0x0C, 0x00, 0x33,      /* PORCTRL */
+    0xB7, 1, 0x56,                              /* GCTRL */
+    0xBB, 1, 0x18,                              /* VCOMS */
+    0xC0, 1, 0x2C,                              /* LCMCTRL */
+    0xC2, 1, 0x01,                              /* VDVVRHEN */
+    0xC3, 1, 0x1F,                              /* VRHS */
+    0xC4, 1, 0x20,                              /* VDVS */
+    0xC6, 1, 0x0F,                              /* FRCTRL2: 60 Hz */
+    0xD0, 2, 0xA6, 0xA1,                        /* PWCTRL1 */
+    0xE0, 14, 0xD0, 0x0D, 0x14, 0x0B, 0x0B, 0x07, 0x3A, 0x44,
+              0x50, 0x08, 0x13, 0x13, 0x2D, 0x32,   /* PVGAMCTRL */
+    0xE1, 14, 0xD0, 0x0D, 0x14, 0x0B, 0x0B, 0x07, 0x3A, 0x44,
+              0x50, 0x08, 0x13, 0x13, 0x2D, 0x32,   /* NVGAMCTRL */
+    0x36, 1, 0x00,                              /* MADCTL: top-left origin, RGB */
+    0x3A, 1, 0x55,                              /* COLMOD: RGB565 */
+    0xE7, 1, 0x00,                              /* SPI2EN off */
+    0x51, 1, 0xFF,                              /* brightness */
+    0x21, 0,                                    /* INVON: this panel is IPS */
+    0x13, 0,                                    /* NORON */
+    0x29, 0,                                    /* DISPON */
+};
+
 static void lcd_init(void)
 {
-    static const uint8_t colmod = 0x55, madctl = 0x00;
+    uint32_t i = 0;
     fm1_lcd_hw_init();
     fm1_delay_ms(50);
-    lcd_cmd(0x01, 0, 0);                        /* SWRESET */
-    fm1_delay_ms(150);
-    lcd_cmd(0x11, 0, 0);                        /* SLPOUT */
-    fm1_delay_ms(120);
-    lcd_cmd(0x3A, &colmod, 1);                  /* RGB565 */
-    lcd_cmd(0x36, &madctl, 1);                  /* top-left origin, RGB */
-    lcd_cmd(0x21, 0, 0);                        /* INVON: this panel is IPS */
-    lcd_cmd(0x13, 0, 0);                        /* NORON */
-    lcd_cmd(0x29, 0, 0);                        /* DISPON */
+    while (i < sizeof LCD_SEQ) {
+        uint8_t c = LCD_SEQ[i], n = LCD_SEQ[i + 1];
+        if (c == 0x00)
+            fm1_delay_ms(LCD_SEQ[i + 2]);
+        else
+            lcd_cmd(c, &LCD_SEQ[i + 2], n);
+        i += 2u + n;
+    }
     fm1_lcd_baud(4);
 }
 
