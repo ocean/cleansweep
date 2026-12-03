@@ -2,11 +2,12 @@ SPDX-License-Identifier: MPL-2.0
 CLEANSWEEP's change to felucca-bsp's loader/ldr_screen.c (Charles Vestal, MPL-2.0), applied by tools/build.py to a
 copy in build/bsp/ so the submodule stays as published: while CLEANSWEEP itself is installed, the update loader
 draws CLEANSWEEP's own screen with firmware/look.c, and its bar without the sparks, in place of "UPDATING" and "DO
-NOT UNPLUG". The start, the panel's set-up and the progress hook are as they were. Only this package's loader
-changes: every other firmware brings its own. Offered to felucca-bsp only if Drew asks.
+NOT UNPLUG". The panel gets the ST7789V's whole setup, as the app does (firmware/cleansweep.c, after Felucca
+1.8.4): newer FM-1s show washed-out colours without it. The start and the progress hook are as they were. Only this
+package's loader changes: every other firmware brings its own. Offered to felucca-bsp only if Drew asks.
 
 diff --git a/loader/ldr_screen.c b/loader/ldr_screen.c
-index 4bd77d6..cb12685 100644
+index 4bd77d6..a8c814c 100644
 --- a/loader/ldr_screen.c
 +++ b/loader/ldr_screen.c
 @@ -1,40 +1,16 @@
@@ -14,9 +15,10 @@ index 4bd77d6..cb12685 100644
   * Copyright (C) 2026 Charles Vestal */
 -/* The update loader's screen: "UPDATING", "DO NOT UNPLUG" (smaller) and a bar that fills as the app area is written
 - * (ldr_progress), in the installer page's colours. The panel is started as the app's lcd.c does (fm1-base
+- * device/lcd.c: reset, sleep out, RGB565, IPS inversion), polled, at Felucca's SPI1 rate (BAUD 4).
 +/* The update loader's screen: CLEANSWEEP's own, as firmware/look.c draws it (the violet, the words, the bar), the bar
-+ * filling as the app area is written (ldr_progress). The panel is started as the app's lcd.c does (fm1-base
-  * device/lcd.c: reset, sleep out, RGB565, IPS inversion), polled, at Felucca's SPI1 rate (BAUD 4).
++ * filling as the app area is written (ldr_progress). The panel is started as CLEANSWEEP's app starts it: the
++ * ST7789V's whole setup as the FM-1's own firmware sends it (SCR_SEQ), polled, at Felucca's SPI1 rate (BAUD 4).
   * Part of loader.c's single unit; every buffer is in RAM (the SPI DMA reads RAM only). */
  #include "../boards/fm1/fm1_lcd_hw.h"
 +#include "screens.h"
@@ -33,8 +35,9 @@ index 4bd77d6..cb12685 100644
 -#define SCR_ROWS 21u                                /* the tallest line: 5x7 glyphs at 3x */
 -
 -static uint16_t scr_strip[240u * SCR_ROWS];         /* one line of text, byte-swapped (the panel takes MSB first) */
- static uint8_t scr_small[8];
+-static uint8_t scr_small[8];
 -static uint32_t scr_shown;                          /* bar pixels drawn */
++static uint8_t scr_small[16];                      /* (the longest: a gamma curve, 14 bytes) */
  static uint8_t scr_on;
  
 -/* 5x7 glyphs, a row a byte (bit 4 = left) */
@@ -54,7 +57,7 @@ index 4bd77d6..cb12685 100644
  static void scr_cmd(uint8_t c)
  {
      fm1_lcd_send_cmd(c);
-@@ -62,48 +38,18 @@ static void scr_window(uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1)
+@@ -62,81 +38,78 @@ static void scr_window(uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1)
      scr_cmd(0x2C);
  }
  
@@ -108,17 +111,73 @@ index 4bd77d6..cb12685 100644
 -}
 +static uint32_t lk_ms(void) { return ldr_ms(); }
 +static void lk_idle(void) { fm1_wdt_feed(); }
++
++/* The ST7789V's whole setup as the FM-1's own firmware sends it, in its order (as Felucca 1.8.4, c614d5a): newer
++ * FM-1s (the logo under the screen) show washed-out colours, reds as pale yellow, with the power-on voltage and gamma;
++ * the first FM-1s look the same. Format: cmd, n, n data bytes; cmd 0x00 = wait (data byte: ms). Each command's
++ * bytes go through scr_small: the SPI DMA reads RAM only. */
++static const uint8_t SCR_SEQ[] = {
++    0x01, 0,                                        /* SWRESET */
++    0x00, 1, 150,
++    0x28, 0,                                        /* DISPOFF */
++    0x00, 1, 100,
++    0x11, 0,                                        /* SLPOUT */
++    0x00, 1, 120,
++    0xB2, 5, 0x0C, 0x0C, 0x0C, 0x00, 0x33,          /* PORCTRL */
++    0xB7, 1, 0x56,                                  /* GCTRL */
++    0xBB, 1, 0x18,                                  /* VCOMS */
++    0xC0, 1, 0x2C,                                  /* LCMCTRL */
++    0xC2, 1, 0x01,                                  /* VDVVRHEN */
++    0xC3, 1, 0x1F,                                  /* VRHS */
++    0xC4, 1, 0x20,                                  /* VDVS */
++    0xC6, 1, 0x0F,                                  /* FRCTRL2: 60 Hz */
++    0xD0, 2, 0xA6, 0xA1,                            /* PWCTRL1 */
++    0xE0, 14, 0xD0, 0x0D, 0x14, 0x0B, 0x0B, 0x07, 0x3A, 0x44,
++              0x50, 0x08, 0x13, 0x13, 0x2D, 0x32,   /* PVGAMCTRL */
++    0xE1, 14, 0xD0, 0x0D, 0x14, 0x0B, 0x0B, 0x07, 0x3A, 0x44,
++              0x50, 0x08, 0x13, 0x13, 0x2D, 0x32,   /* NVGAMCTRL */
++    0x36, 1, 0x00,                                  /* MADCTL: top-left origin, RGB order */
++    0x3A, 1, 0x55,                                  /* COLMOD: RGB565 */
++    0xE7, 1, 0x00,                                  /* SPI2EN off */
++    0x51, 1, 0xFF,                                  /* brightness */
++    0x21, 0,                                        /* INVON: IPS panel */
++    0x13, 0,                                        /* NORON */
++};
  
  static void ldr_screen_init(void)
  {
-@@ -121,22 +67,15 @@ static void ldr_screen_init(void)
-     scr_data(scr_small, 1);
-     scr_cmd(0x21);                                  /* INVON: IPS panel */
-     scr_cmd(0x13);                                  /* NORON */
++    uint32_t i = 0, k;
+     fm1_lcd_hw_init();                              /* pins, backlight on, SPI1 */
+     fm1_delay_ms(20);
+-    scr_cmd(0x01);                                  /* SWRESET */
+-    fm1_delay_ms(150);
+-    scr_cmd(0x11);                                  /* SLPOUT */
+-    fm1_delay_ms(120);
+-    scr_cmd(0x3A);                                  /* COLMOD: RGB565 */
+-    scr_small[0] = 0x55;
+-    scr_data(scr_small, 1);
+-    scr_cmd(0x36);                                  /* MADCTL: top-left origin, RGB order */
+-    scr_small[0] = 0x00;
+-    scr_data(scr_small, 1);
+-    scr_cmd(0x21);                                  /* INVON: IPS panel */
+-    scr_cmd(0x13);                                  /* NORON */
 -    scr_fill(0, 0, 240, 240, SCR_BG);
 -    scr_text(76, "UPDATING", 3);
 -    scr_text(110, "DO NOT UNPLUG", 2);
 -    scr_fill(SCR_BAR_X, SCR_BAR_Y, SCR_BAR_W, SCR_BAR_H, SCR_TRACK);
++    while (i < sizeof SCR_SEQ) {
++        uint8_t c = SCR_SEQ[i], n = SCR_SEQ[i + 1u];
++        if (c == 0x00) {
++            fm1_delay_ms(SCR_SEQ[i + 2u]);
++        } else {
++            scr_cmd(c);
++            for (k = 0; k < n; k++)
++                scr_small[k] = SCR_SEQ[i + 2u + k];
++            if (n)
++                scr_data(scr_small, n);
++        }
++        i += 2u + n;
++    }
 +    lk_clear();
 +    lk_screen(&TX_WRITING, &TX_PLUGGED_IN, 0);
 +    lk_bar_start();
