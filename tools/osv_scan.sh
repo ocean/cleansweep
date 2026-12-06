@@ -3,9 +3,12 @@
 # CLEANSWEEP: check everything the build runs against the OSV vulnerability database (osv.dev), with osv-scanner
 # (after ESTAMPIE's tools/osv_scan.sh, same author).
 #   python       uv.lock (the screen generator, the installer tools, the workflow linter)
-#   build-image  the pinned container the JieLi tools run in (needs Docker); accepted findings, each with a reason and
-#                an expiry, are in tools/osv-build-image.toml. A newer image of the tag is scanned too: once it fixes an
-#                accepted finding and is two days old, the scan fails, so the pin moves before the expiry
+#   build-image  the pinned container the JieLi tools run in (needs Docker): ghcr.io/ocean/fm-1-firmware-build-image,
+#                Wolfi's glibc and C++ runtime, built with apko and rebuilt every five days in ESTAMPIE
+#                (tools/build-image/). Accepted findings, each with a reason and an expiry, are in
+#                tools/osv-build-image.toml. The tag's newer image is scanned too: once it fixes an accepted finding and
+#                is nine days old (five for the rebuild, four to move the pin), the scan fails, so the pin moves before
+#                the expiry
 # The JieLi toolchain is closed source (nothing to scan); felucca-bsp has no dependencies. Reports (JSON) in
 # build/osv/. Exits 1 on any finding.
 #   tools/osv_scan.sh [part ...]       (default: every part)
@@ -59,18 +62,21 @@ for part in $PARTS; do
             latest=$(docker buildx imagetools inspect "${IMG%@*}" 2>/dev/null | awk '/^Digest:/ { print $2; exit }')
             if [ -n "$latest" ] && [ "${IMG#*@}" != "$latest" ]; then
                 # A newer image: scan it too, without the accepted list, and fail once it fixes an accepted finding
-                # and is two days old (its upload time from the registry; distroless dates its images 1970), so a
-                # fix is taken soon, not at the accepted list's expiry. One that fixes none is only reported.
+                # and is nine days old, so a fix is taken soon, not at the accepted list's expiry. Its age is its own
+                # date (apko dates an image by its newest package). One that fixes none is only reported.
                 NEW="${IMG%@*}@$latest"
+                created=$(docker buildx imagetools inspect --raw "$NEW" 2>/dev/null | python3 -I -c 'import json, sys
+print(json.load(sys.stdin)["annotations"]["org.opencontainers.image.created"])' 2>/dev/null)
                 docker pull -q --platform linux/amd64 "$NEW" >/dev/null &&
                     docker save --platform linux/amd64 -o build/osv/build-image-newer.tar "$NEW" &&
                     "$OSV" scan image --archive build/osv/build-image-newer.tar --format json --all-packages \
                         > build/osv/build-image-newer.json 2> /dev/null
                 rm -f build/osv/build-image-newer.tar
-                python3 -I - "$NEW" tools/osv-build-image.toml build/osv/build-image-all.json \
+                python3 -I - "$NEW" "$created" tools/osv-build-image.toml build/osv/build-image-all.json \
                     build/osv/build-image-newer.json <<'PY' || fail=1
-import json, re, sys, time, urllib.request
-new, accepted_file, cur_file, newer_file = sys.argv[1:]
+import json, re, sys
+from datetime import datetime, timezone
+new, created, accepted_file, cur_file, newer_file = sys.argv[1:]
 def ids(path):
     try:
         results = json.load(open(path)).get("results") or []
@@ -87,20 +93,16 @@ fixed = sorted(accepted & cur - newer)
 if not fixed:
     print("osv_scan: build-image: the newer image fixes none of the accepted findings")
     sys.exit(0)
-age = None
-m = re.match(r"gcr\.io/(.+):", name)                 # (the registry's upload time: gcr.io's tag list has it)
-if m:
-    try:
-        with urllib.request.urlopen(f"https://gcr.io/v2/{m.group(1)}/tags/list", timeout=30) as r:
-            age = (time.time() - int(json.load(r)["manifest"][digest]["timeUploadedMs"]) / 1000) / 86400
-    except (OSError, ValueError, KeyError):
-        pass
 print(f"osv_scan: build-image: the newer image fixes {len(fixed)} accepted: {' '.join(fixed)}")
-if age is not None and age < 2:
-    print(f"osv_scan: build-image: it is {age:.1f} days old; it fails this scan from 2 days")
+try:
+    age = (datetime.now(timezone.utc) - datetime.fromisoformat(created.replace("Z", "+00:00"))).total_seconds() / 86400
+except ValueError:
+    sys.exit("osv_scan: build-image: FAILED, the newer image has no date (org.opencontainers.image.created)")
+if age < 9:
+    print(f"osv_scan: build-image: it is {age:.1f} days old; it fails this scan from 9 days")
     sys.exit(0)
-sys.exit("osv_scan: build-image: FAILED, take the newer image (" + (f"{age:.0f} days old" if age is not None else
-         "age unknown") + "), check the build is byte-identical, and remove the fixed ids from " + accepted_file)
+sys.exit(f"osv_scan: build-image: FAILED, take the newer image ({age:.0f} days old), check the build is "
+         f"byte-identical, and remove the fixed ids from {accepted_file}")
 PY
             fi
             python3 -I - tools/osv-build-image.toml build/osv/build-image-all.json <<'PY'

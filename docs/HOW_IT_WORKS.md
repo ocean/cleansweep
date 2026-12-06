@@ -88,7 +88,7 @@ its interfaces differ from V15's, and macOS asks once per Mac whether to allow t
 
 `tools/setup_toolchain.sh` fetches the JieLi toolchain and AC79 SDK into `.toolchain/` and checks each against
 `tools/toolchain.lock` (ESTAMPIE's pins); `JIELI_TOOLCHAIN` and `AC79_SDK` point elsewhere. On macOS the tools run in
-the pinned distroless container, with no network, so Docker must be running. Releases are built and signed by GitHub
+the pinned container (Wolfi's glibc and C++ runtime, ESTAMPIE's), with no network, so Docker must be running. Releases are built and signed by GitHub
 (`tools/release.sh`, `.github/workflows/release.yml`); [SECURITY.md](SECURITY.md) has how, and how to check one.
 
 `tools/hw_check.py` boots the built package on [shcherbakov7's emulator of the FM-1's
