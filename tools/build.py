@@ -11,7 +11,7 @@ FM-1_257000).
 
 The JieLi toolchain is Linux x86-64 only. JIELI_TOOLCHAIN points at it (default .toolchain/jieli/toolchain, which
 tools/setup_toolchain.sh fetches and checks against tools/toolchain.lock); on macOS each tool runs in the pinned
-Wolfi container (build-image in tools/toolchain.lock, ESTAMPIE's), with no network. AC79_SDK points at JieLi's AC79 SDK
+Wolfi container (build-image in tools/toolchain.lock, github.com/ocean/fm1-firmware-build-image), with no network. AC79_SDK points at JieLi's AC79 SDK
 (default .toolchain/ac79-sdk): fm1pkg.py takes three of its files (Apache-2.0) for the package. The loader build and its wrapping follow fm1-base's tools/build.py (Charles
 Vestal, MPL-2.0).
 """

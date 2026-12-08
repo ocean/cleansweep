@@ -12,7 +12,7 @@ way as [ESTAMPIE](https://github.com/ocean/estampie) (whose `docs/SECURITY.md` h
 | felucca-bsp (the platform, the update loader) | the `bsp` submodule | commit | compiled here, with `patches/` applied to copies |
 | V15's factory data | `tools/usr_data.py` | SHA-256 of M-VAVE's package | read at build time |
 | Python 3.14 and Pillow (the screen's words) | `uv.lock` | hashes | `uv sync --frozen` |
-| Build container `fm-1-firmware-build-image` (Wolfi's glibc and C++ runtime, built in ESTAMPIE) | `tools/toolchain.lock` | image digest | no network, no shell, no capabilities, read-only |
+| Build container `fm1-firmware-build-image` (Wolfi's glibc and C++ runtime, built and signed in github.com/ocean/fm1-firmware-build-image) | `tools/toolchain.lock` | image digest | no network, no shell, no capabilities, read-only |
 | uv, osv-scanner | `tools/toolchain.lock` | SHA-256 | the tools themselves |
 | GitHub Actions | the workflows | commit | `permissions: {}` by default, no stored credentials |
 
@@ -23,11 +23,11 @@ Nothing new is pinned until it has been out about two weeks, and anything new is
 (`.github/workflows/supply-chain.yml`); zizmor checks the workflows. Known findings in the container with no Wolfi
 fix yet are accepted in `tools/osv-build-image.toml`, each with a reason and an expiry; there are none today. The scan
 also checks the container's newer image, and fails once that image fixes an accepted finding and is nine days old
-(five for ESTAMPIE's rebuild, four to move the pin), so the pin moves then rather than at the expiry.
+(five for the rebuild, four to move the pin), so the pin moves then rather than at the expiry.
 
-The container holds only Wolfi's glibc, libstdc++ and libgcc_s, which is all JieLi's tools load. ESTAMPIE builds it
+The container holds only Wolfi's glibc, libstdc++ and libgcc_s, which is all JieLi's tools load. github.com/ocean/fm1-firmware-build-image builds it
 with apko from a lock of package checksums, rebuilds it every five days and publishes it as
-`ghcr.io/ocean/fm-1-firmware-build-image`. Until 7 December 2026 it was distroless's `cc-debian13`, where Debian left
+`ghcr.io/ocean/fm1-firmware-build-image`. Until 7 December 2026 it was distroless's `cc-debian13`, where Debian left
 many fixes for months and 47 findings had been accepted.
 
 ## Releases
@@ -58,5 +58,5 @@ The build is reproducible, so you can also rebuild it yourself and compare:
 
 Check the new release's signature or provenance where its project publishes one, wait out the cooldown, record the
 hash in `tools/toolchain.lock`, then run `tools/setup_toolchain.sh`, `tools/osv_scan.sh` and `tests/run_tests.sh`.
-For the build container, `docker buildx imagetools inspect ghcr.io/ocean/fm-1-firmware-build-image:wolfi` gives the digest; a
+For the build container, `docker buildx imagetools inspect ghcr.io/ocean/fm1-firmware-build-image:wolfi` gives the digest; a
 rebuild must give the same package byte for byte, then delete accepted findings the new image fixes.

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# CLEANSWEEP (after ESTAMPIE): known vulnerabilities accepted in the build image (tools/toolchain.lock build-image), for
-# tools/osv_scan.sh --config. The image is Wolfi's glibc, libstdc++ and libgcc_s (ghcr.io/ocean/fm-1-firmware-build-image,
-# rebuilt every five days in ESTAMPIE), and a finding goes here only when Wolfi has no fix yet, as:
+# CLEANSWEEP: known vulnerabilities accepted in the build image (tools/toolchain.lock build-image), for
+# tools/osv_scan.sh --config. The image is Wolfi's glibc, libstdc++ and libgcc_s (ghcr.io/ocean/fm1-firmware-build-image,
+# rebuilt every five days in github.com/ocean/fm1-firmware-build-image), and a finding goes here only when Wolfi has no
+# fix yet, as:
 #   [[IgnoredVulns]]
 #   id = "CGA-..."                   (Chainguard's advisory; it names the CVE, often under two ids)
 #   ignoreUntil = YYYY-MM-DD
