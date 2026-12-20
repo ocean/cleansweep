@@ -1,6 +1,7 @@
 # CLEANSWEEP: the host tests on every push and pull request (tests/run_tests.sh): the reset on a pretend flash, with
-# a power cut at every erase and write, and the look and the lights on a pretend screen. No JieLi toolchain here (the
-# release workflow builds the firmware). Python and its packages are pinned (uv.lock).
+# a power cut at every erase and write, and the look and the lights on a pretend screen. Then the firmware, built with
+# the open toolchain from the pinned :llvm build image (no JieLi toolchain here: the release workflow builds with it).
+# Python and its packages are pinned (uv.lock).
 name: host tests
 
 on:
@@ -25,6 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
+          submodules: recursive
 
       - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e   # v10.3.2
 
@@ -34,3 +36,11 @@ jobs:
 
       - name: Host tests
         run: tests/run_tests.sh
+
+      # pi32v2-llvm and the SDK's package files, in the image tools/toolchain.lock pins by digest: nothing else fetched.
+      - name: The firmware, with the open toolchain
+        env:
+          CLEANSWEEP_TOOLCHAIN: open
+        run: |
+          .venv/bin/python tools/build.py
+          sha256sum build/cleansweep.bin build/loader/ota.bin build/cleansweep.fwsc

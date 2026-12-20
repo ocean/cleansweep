@@ -9,6 +9,11 @@ build/cleansweep.fwsc (the package any FM-1 installer takes).
 --release X.Y.Z gives the package the identity FM-1_257NNN, NNN being X.Y.Z's number in RELEASES (dev builds
 FM-1_257000).
 
+CLEANSWEEP_TOOLCHAIN=open builds with the open toolchain instead: Julius Vitkauskas's pi32v2-llvm (clang, ld.lld,
+llvm-objcopy, llvm-objdump) and the SDK's three package files, all from the :llvm build image (build-image-llvm in
+tools/toolchain.lock, github.com/ocean/fm1-firmware-build-image), which runs natively on x86-64 and arm64, with no
+network. Nothing is downloaded from JieLi or Gitee. CLEANSWEEP_LLVM_IMAGE names another image (a local build of it).
+
 The JieLi toolchain is Linux x86-64 only. JIELI_TOOLCHAIN points at it (default .toolchain/jieli/toolchain, which
 tools/setup_toolchain.sh fetches and checks against tools/toolchain.lock); on macOS each tool runs in the pinned
 Wolfi container (build-image in tools/toolchain.lock, github.com/ocean/fm1-firmware-build-image), with no network. AC79_SDK points at JieLi's AC79 SDK
@@ -62,6 +67,37 @@ def toolchain():
     return tc.resolve()
 
 
+OPEN = os.environ.get("CLEANSWEEP_TOOLCHAIN", "jieli") == "open"    # the open toolchain, in the :llvm image
+# JieLi's tools -> the open toolchain's, in the :llvm image's /opt/pi32v2-llvm/bin.
+OPEN_TOOLS = {"pi32v2/bin/clang": "clang", "pi32v2/bin/ld": "ld.lld", "common/bin/objcopy": "llvm-objcopy",
+              "common/bin/objdump": "llvm-objdump"}
+# Every container runs as you, with no network, no capabilities, a read-only root and a scratch /tmp.
+HARDEN = ["--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64",
+          "--read-only", "--tmpfs", "/tmp", "--user", f"{os.getuid()}:{os.getgid()}"]
+
+
+def llvm_image():
+    """the :llvm build image, by its multi-architecture index digest (so each machine runs its own architecture)"""
+    if os.environ.get("CLEANSWEEP_LLVM_IMAGE"):
+        return os.environ["CLEANSWEEP_LLVM_IMAGE"]
+    f = lock("build-image-llvm")
+    return f"{f[4]}@sha256:{f[3]}"
+
+
+def open_sdk():
+    """the SDK's three package files, copied out of the :llvm image into build/ac79-sdk"""
+    sdk = OUT / "ac79-sdk"
+    shutil.rmtree(sdk, ignore_errors=True)
+    name = f"cleansweep-sdk-{os.getpid()}"
+    subprocess.run(["docker", "create", "--name", name, *HARDEN, llvm_image(), "/opt/pi32v2-llvm/bin/clang"],
+                   check=True, capture_output=True)
+    try:
+        subprocess.run(["docker", "cp", f"{name}:/opt/ac79-sdk", sdk], check=True, capture_output=True)
+    finally:
+        subprocess.run(["docker", "rm", name], check=True, capture_output=True)
+    return sdk
+
+
 def use_docker():
     native = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
     return os.environ.get("JIELI_DOCKER", "0" if native else "1") == "1"
@@ -72,7 +108,10 @@ def tc(tool, *args):
     rel = [str(Path(a).resolve().relative_to(ROOT)) if isinstance(a, Path) else a for a in args]
     if tool == "cc":
         tool, rel = "pi32v2/bin/clang", ["-target", "pi32v2", *rel]
-    if use_docker():                # as you, no network, no capabilities, read-only but for build/
+    if OPEN:
+        cmd = ["docker", "run", "--rm", *HARDEN, "-v", f"{ROOT}:/work:ro", "-v", f"{OUT}:/work/build", "-w", "/work",
+               llvm_image(), f"/opt/pi32v2-llvm/bin/{OPEN_TOOLS[tool]}", *rel]
+    elif use_docker():                # as you, no network, no capabilities, read-only but for build/
         f = lock("build-image")
         cmd = ["docker", "run", "--rm", "--platform", "linux/amd64", "--network", "none", "--cap-drop", "ALL",
                "--security-opt", "no-new-privileges", "--pids-limit", "64", "--read-only", "--tmpfs", "/tmp",
@@ -192,7 +231,7 @@ def main():
         raise SystemExit(f"build: {a.release} has no number in RELEASES (tools/build.py); the next is "
                          f"{max(RELEASES.values(), default=0) + 1}")
     product = f"FM-1_257{RELEASES[a.release] if a.release else 0:03d}"
-    sdk = Path(os.environ.get("AC79_SDK") or ROOT / ".toolchain" / "ac79-sdk")
+    sdk = open_sdk() if OPEN else Path(os.environ.get("AC79_SDK") or ROOT / ".toolchain" / "ac79-sdk")
     if not (sdk / "cpu" / "wl82" / "tools" / "uboot.boot").exists():
         raise SystemExit(f"build: no JieLi AC79 SDK in {sdk}: run tools/setup_toolchain.sh, or set AC79_SDK")
     GEN.mkdir(parents=True, exist_ok=True)
