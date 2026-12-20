@@ -17,7 +17,7 @@ way as [ESTAMPIE](https://github.com/ocean/estampie) (whose `docs/SECURITY.md` h
 | GitHub Actions | the workflows | commit | `permissions: {}` by default, no stored credentials |
 
 `tools/setup_toolchain.sh` fetches everything into `.toolchain/` and checks each against its pin before unpacking it.
-Nothing new is pinned until it has been out about two weeks, and anything new is scanned first.
+Nothing new is pinned until it has been out a week, and anything new is scanned first.
 
 **Scanning:** `tools/osv_scan.sh` checks `uv.lock` and the build container against osv.dev, on every push and weekly
 (`.github/workflows/supply-chain.yml`); zizmor checks the workflows. Known findings in the container with no Wolfi

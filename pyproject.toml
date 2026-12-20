@@ -25,6 +25,6 @@ audit = [
 [tool.uv]
 package = false
 default-groups = ["device", "audit"]
-# A cooldown: nothing newer than two weeks can be locked, so a hijacked release has time to be noticed and pulled
+# A cooldown: nothing newer than a week can be locked, so a hijacked release has time to be noticed and pulled
 # before it reaches this lock.
-exclude-newer = "14 days"
+exclude-newer = "7 days"
