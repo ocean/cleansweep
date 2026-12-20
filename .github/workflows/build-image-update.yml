@@ -40,7 +40,8 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d   # v10.4.0
 
       - name: The pinned toolchain, SDK files and scanner (checked against tools/toolchain.lock)
-        run: tools/setup_toolchain.sh --only jieli,ac79-sdk,python,osv-scanner
+        # (without the default groups, as host-tests.yml: the device group's python-rtmidi builds from source)
+        run: UV_SYNC_ARGS="--no-default-groups" tools/setup_toolchain.sh --only jieli,ac79-sdk,python,osv-scanner
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab   # v4.1.4
 
@@ -50,7 +51,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set +e
-          BUILD="uv run --frozen tools/build.py" OUTPUTS="build/cleansweep.fwsc build/cleansweep.bin build/loader/ota.bin" tools/build_image_update.sh
+          BUILD=".venv/bin/python tools/build.py" OUTPUTS="build/cleansweep.fwsc build/cleansweep.bin build/loader/ota.bin" tools/build_image_update.sh
           rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
           [ $rc = 0 ] || [ $rc = 1 ] || [ $rc = 3 ]
