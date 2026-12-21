@@ -19,7 +19,7 @@ osv-scanner    linux-x64     2.7.0                          160c6253e2922e9e0a6a
 # Wolfi's glibc, libstdc++ and libgcc_s and nothing else (no shell, no package manager), built with apko, rebuilt every
 # five days and signed (cosign, SLSA provenance, SBOM) in github.com/ocean/fm1-firmware-build-image, whose
 # tools/verify.sh checks them; anyone can rebuild it byte for byte there.
-build-image    linux-amd64   wolfi                          d889254d6b1989364dcab293853179243725fac8852d201016f3c08075c5bcfe  ghcr.io/ocean/fm1-firmware-build-image:wolfi
+build-image    linux-amd64   wolfi                          0b3867d8508bb05b4b0fb30259aa7f56a89af8bd90631c79bea1caff7792b3ae  ghcr.io/ocean/fm1-firmware-build-image:wolfi
 # The open toolchain's image (CLEANSWEEP_TOOLCHAIN=open, tools/build.py): pi32v2-llvm 23.1.7-3 (Julius Vitkauskas's
 # clang, ld.lld and LLVM's binary tools) and the AC79 SDK's three package files, for linux/amd64 and linux/arm64, from
 # the same repository, signed and checked the same way. sha256 is the multi-architecture index digest.
