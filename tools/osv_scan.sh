@@ -3,13 +3,14 @@
 # CLEANSWEEP: check everything the build runs against the OSV vulnerability database (osv.dev), with osv-scanner
 # (after ESTAMPIE's tools/osv_scan.sh, same author).
 #   python       uv.lock (the screen generator, the installer tools, the workflow linter)
-#   build-image  the pinned container the JieLi tools run in (needs Docker): ghcr.io/ocean/fm1-firmware-build-image,
-#                Wolfi's glibc and C++ runtime, built with apko, signed and rebuilt every five days in
-#                github.com/ocean/fm1-firmware-build-image. Accepted findings, each with a reason and an expiry, are in
+#   build-image  the pinned container every build tool runs in (needs Docker): ghcr.io/ocean/fm1-firmware-build-image
+#                :llvm, pi32v2-llvm and the SDK's package files on Wolfi's base layout, built with apko, signed and
+#                rebuilt every five days in github.com/ocean/fm1-firmware-build-image. Accepted findings, each with a reason and an expiry, are in
 #                tools/osv-build-image.toml. The tag's newer image is scanned too: once it fixes an accepted finding and
 #                is nine days old (five for the rebuild, four to move the pin), the scan fails, so the pin moves before
 #                the expiry
-# The JieLi toolchain is closed source (nothing to scan); felucca-bsp has no dependencies. Reports (JSON) in
+# osv-scanner sees the image's Wolfi packages, not inside pi32v2-llvm's static binaries (the image repository takes each
+# release by hand, a week old: its SECURITY.md); felucca-bsp has no dependencies. Reports (JSON) in
 # build/osv/. Exits 1 on any finding.
 #   tools/osv_scan.sh [part ...]       (default: every part)
 set -u

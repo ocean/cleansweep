@@ -10,7 +10,8 @@ Every package and app image carries V15's factory USR data (voices and settings)
 official FM-1 V15 firmware, assets/m-vave/FM-1_015.fwsc, which M-VAVE (珠海笙科智能科技有限公司) distribute under the
 Apache License, Version 2.0 (LICENSES/Apache-2.0.txt; m-vave/fm1_open, THIRD_PARTY.md). M-VAVE supply no NOTICE
 file for it. Each package also carries three files of JieLi's AC79 SDK (uboot.boot, cfg_tool.bin, eq_cfg_hw.bin),
-Apache-2.0.
+Apache-2.0, taken from the build image (github.com/ocean/fm1-firmware-build-image, vendor/ac79-sdk). CLEANSWEEP is
+compiled with Julius Vitkauskas's pi32v2-llvm (Apache-2.0 with LLVM exceptions).
 
 The screen's words are drawn in Cooper Hewitt italic, by Chester Jenkins for the Cooper Hewitt, Smithsonian Design
 Museum, Copyright (c) 2014, with Reserved Font Name Cooper Hewitt, SIL Open Font License 1.1 (assets/fonts/OFL.txt,

@@ -3,17 +3,17 @@
 # CLEANSWEEP: fetch everything the build needs into the repo (after ESTAMPIE's tools/setup_toolchain.sh, same author),
 # so nothing is installed in $HOME and nothing runs that isn't pinned. Every download is checked against
 # tools/toolchain.lock (SHA-256 for files, the commit for git) before it is unpacked; a mismatch stops the script.
-#   .toolchain/jieli       JieLi's Linux toolchain (clang 4.0.1 for pi32v2), run in Docker on macOS (tools/build.py)
-#   .toolchain/ac79-sdk    the JieLi AC79 SDK (three of its files go into every package)
 #   .toolchain/bin         osv-scanner (tools/osv_scan.sh)
 #   .toolchain/uv          uv, where none is installed (a fresh CI runner): it makes .venv
 #   .venv                  Python 3.14 with the packages in uv.lock (uv sync --frozen)
-# A step is skipped when its folder already holds the pinned version; change a pin and run it again to update.
-# --only takes a comma-separated list of steps (uv, jieli, ac79-sdk, python, osv-scanner): CI fetches just what a job
+# A step is skipped when its folder already holds the pinned version; change a pin and run it again to update. The
+# compiler and the SDK's package files are in the build image (tools/toolchain.lock build-image), which Docker pulls
+# by digest when tools/build.py first runs: nothing here comes from JieLi or Gitee.
+# --only takes a comma-separated list of steps (uv, python, osv-scanner): CI fetches just what a job
 # needs through the same checks.
 #   tools/setup_toolchain.sh [--only STEP,...]
 set -eu
-STEPS=jieli,ac79-sdk,python,osv-scanner
+STEPS=python,osv-scanner
 USAGE="usage: tools/setup_toolchain.sh [--only STEP,...]"
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -70,53 +70,6 @@ unpack() {
     echo "$hash" > "$dest.new/.pin"
     rm -rf "$dest" && mv "$dest.new" "$dest"
 }
-
-# A git checkout at exactly the pinned commit (fetched by REF, a tag or branch, then checked). Any further arguments
-# are the only paths checked out, and only their contents are fetched (sparse, blob-less): the rest of the repository
-# never lands on disk. An older, whole checkout is cloned again.
-checkout() {
-    dest=$1 ref=$2 commit=$3 url=$4
-    shift 4
-    if [ ! -d "$dest/.git" ] || [ "$(git -C "$dest" rev-parse HEAD)" != "$commit" ] ||
-        { [ $# -gt 0 ] && [ "$(git -C "$dest" sparse-checkout list 2>/dev/null)" != "$(printf '%s\n' "$@")" ]; } ||
-        { [ $# -gt 0 ] && [ "$(git -C "$dest" config --get remote.origin.partialclonefilter)" != blob:none ]; }; then
-        # Up to three tries, 15 and 30 s apart: a host such as Gitee (the AC79 SDK) drops connections now and then, and
-        # a clone cut short reaches no commit. A real mismatch fails all three.
-        tries=0
-        until rm -rf "$dest" && if [ $# -eq 0 ]; then
-                  git clone --quiet --no-recurse-submodules --depth 50 --no-checkout --branch "$ref" "$url" "$dest"
-              else
-                  git clone --quiet --no-recurse-submodules --depth 50 --no-checkout --filter=blob:none --branch "$ref" \
-                      "$url" "$dest" && git -C "$dest" sparse-checkout set --no-cone "$@"
-              fi && git -C "$dest" -c advice.detachedHead=false checkout --quiet "$commit" 2>/dev/null; do
-            tries=$((tries + 1))
-            [ $tries -lt 3 ] || { rm -rf "$dest"; die "$url: $ref doesn't reach the pinned commit $commit (three tries)"; }
-            echo "setup_toolchain: $url: try $tries failed; again in $((tries * 15)) s" >&2
-            sleep $((tries * 15))
-        done
-    fi
-    [ "$(git -C "$dest" rev-parse HEAD)" = "$commit" ] || die "$dest: not at $commit"
-}
-
-# JieLi toolchain.
-if want jieli; then
-    set -- $(pin jieli)
-    if ! current $TC/jieli "$2"; then
-        file=$(fetch "$3" "$2") || exit 1
-        unpack "$file" $TC/jieli "$2"
-        ln -sfn "jieli-linux-toolchains-$1" $TC/jieli/toolchain
-    fi
-    [ -x $TC/jieli/toolchain/pi32v2/bin/clang ] || die "$TC/jieli/toolchain: no pi32v2/bin/clang"
-fi
-
-# AC79 SDK.
-if want ac79-sdk; then
-    set -- $(pin ac79-sdk)
-    # Only the three files a package takes (bsp/tools/fm1pkg.py). The SDK's Windows tools (its JTAG debug server,
-    # make, isd_download ..) are never used here, and antivirus flags some of them as potentially unwanted.
-    checkout $TC/ac79-sdk "$1" "$2" "$3" /cpu/wl82/tools/uboot.boot /cpu/wl82/tools/cfg_tool.bin \
-        /cpu/wl82/tools/cfg/eq_cfg_hw.bin
-fi
 
 # uv, the pinned release (only asked for where none is installed: CI). Its archive holds uv and uvx in one folder.
 if want uv; then

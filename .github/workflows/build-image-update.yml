@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
 # CLEANSWEEP: the build image kept current. Every day (and by hand), tools/build_image_update.sh looks for a newer
-# ghcr.io/ocean/fm1-firmware-build-image:wolfi. When there is one, it checks the image's signature and provenance,
-# takes the accepted findings recorded with it, builds the firmware natively and in the new image and compares the
-# bytes, and scans everything. Then this pushes the new pin to the build-image-update branch and opens a pull request
+# ghcr.io/ocean/fm1-firmware-build-image:llvm. When there is one, it checks the image's signature and provenance,
+# takes the accepted findings recorded with it, builds the firmware in the old image and in the new and compares the
+# bytes (the same when only Wolfi's base changed; with a new compiler, the host tests, and the pull request says the
+# firmware needs trying on an FM-1), and scans everything. Then this pushes the new pin to the build-image-update branch and opens a pull request
 # (or updates the open one) with the results, for Drew to merge. A pull request opened with this workflow's token starts
 # no other workflow, so the checks above are run here; a failed check still opens it, marked, and fails this run.
 name: build image update
@@ -40,9 +41,9 @@ jobs:
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d   # v10.4.0
 
-      - name: The pinned toolchain, SDK files and scanner (checked against tools/toolchain.lock)
+      - name: Python and the scanner (checked against tools/toolchain.lock)
         # (without the default groups, as host-tests.yml: the device group's python-rtmidi builds from source)
-        run: UV_SYNC_ARGS="--no-default-groups" tools/setup_toolchain.sh --only jieli,ac79-sdk,python,osv-scanner
+        run: UV_SYNC_ARGS="--no-default-groups" tools/setup_toolchain.sh --only python,osv-scanner
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab   # v4.1.4
 
@@ -52,13 +53,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set +e
-          BUILD=".venv/bin/python tools/build.py" OUTPUTS="build/cleansweep.fwsc build/cleansweep.bin build/loader/ota.bin" tools/build_image_update.sh
+          BUILD=".venv/bin/python tools/build.py" OUTPUTS="build/cleansweep.fwsc build/cleansweep.bin build/loader/ota.bin" \
+            TESTS="tests/run_tests.sh" tools/build_image_update.sh
           rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
-          [ $rc = 0 ] || [ $rc = 1 ] || [ $rc = 3 ]
+          [ $rc = 0 ] || [ $rc = 1 ] || [ $rc = 3 ] || [ $rc = 4 ]
 
       - name: The branch and its pull request
-        if: steps.update.outputs.rc == '0' || steps.update.outputs.rc == '1'
+        if: steps.update.outputs.rc == '0' || steps.update.outputs.rc == '1' || steps.update.outputs.rc == '4'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -67,7 +69,8 @@ jobs:
         run: |
           BRANCH=build-image-update
           TITLE="The build image: the newest fm1-firmware-build-image"
-          [ "$RC" = 0 ] || TITLE="$TITLE (a check failed)"
+          [ "$RC" != 1 ] || TITLE="$TITLE (a check failed)"
+          [ "$RC" != 4 ] || TITLE="$TITLE (a new compiler: needs a hardware test)"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
@@ -83,4 +86,4 @@ jobs:
           else
             gh pr create -R "$REPO" --head "$BRANCH" --base main --title "$TITLE" --body-file build/build-image-update.md
           fi
-          [ "$RC" = 0 ]
+          [ "$RC" != 1 ]

@@ -7,16 +7,15 @@ way as [ESTAMPIE](https://github.com/ocean/estampie) (whose `docs/SECURITY.md` h
 
 | What | Pinned in | How | Where it runs |
 | --- | --- | --- | --- |
-| JieLi toolchain (clang 4.0.1, pi32v2) | `tools/toolchain.lock` | SHA-256 | natively on Linux x86-64; elsewhere in the build container |
-| JieLi AC79 SDK (three files a package carries) | `tools/toolchain.lock` | commit | read only |
 | felucca-bsp (the platform, the update loader) | the `bsp` submodule | commit | compiled here, with `patches/` applied to copies |
 | V15's factory data | `tools/usr_data.py` | SHA-256 of M-VAVE's package | read at build time |
 | Python 3.14 and Pillow (the screen's words) | `uv.lock` | hashes | `uv sync --frozen` |
-| Build container `fm1-firmware-build-image` (Wolfi's glibc and C++ runtime, built and signed in github.com/ocean/fm1-firmware-build-image) | `tools/toolchain.lock` | image digest | no network, no shell, no capabilities, read-only |
+| Build image `fm1-firmware-build-image:llvm` (pi32v2-llvm, the compiler; the AC79 SDK's three package files; Wolfi's base layout; built and signed in github.com/ocean/fm1-firmware-build-image) | `tools/toolchain.lock` | image digest | no network, no shell, no capabilities, read-only |
 | uv, osv-scanner | `tools/toolchain.lock` | SHA-256 | the tools themselves |
 | GitHub Actions | the workflows | commit | `permissions: {}` by default, no stored credentials |
 
-`tools/setup_toolchain.sh` fetches everything into `.toolchain/` and checks each against its pin before unpacking it.
+`tools/setup_toolchain.sh` fetches the rest into `.toolchain/` and checks each against its pin before unpacking it;
+Docker pulls the build image by its digest.
 Nothing new is pinned until it has been out a week, and anything new is scanned first.
 
 **Scanning:** `tools/osv_scan.sh` checks `uv.lock` and the build container against osv.dev, on every push and weekly
@@ -25,10 +24,14 @@ fix yet are accepted in `tools/osv-build-image.toml`, each with a reason and an 
 also checks the container's newer image, and fails once that image fixes an accepted finding and is nine days old
 (five for the rebuild, four to move the pin), so the pin moves then rather than at the expiry.
 
-The container holds only Wolfi's glibc, libstdc++ and libgcc_s, which is all JieLi's tools load. github.com/ocean/fm1-firmware-build-image builds it
-with apko from a lock of package checksums, rebuilds it every five days and publishes it as
-`ghcr.io/ocean/fm1-firmware-build-image`. Until 7 December 2026 it was distroless's `cc-debian13`, where Debian left
-many fixes for months and 47 findings had been accepted.
+The image holds pi32v2-llvm's static binaries and the SDK's package files on Wolfi's base layout, and nothing else.
+github.com/ocean/fm1-firmware-build-image builds it with apko and its own pinned layer, rebuilds it every five days and
+publishes it as `ghcr.io/ocean/fm1-firmware-build-image:llvm`. pi32v2-llvm's releases aren't signed, so a new one is
+taken there by hand, a week after it comes out, with its hashes checked against the release's sums and GitHub's own
+record. Here, `.github/workflows/build-image-update.yml` checks each newer image daily and opens a pull request: with
+the same compiler the firmware must come out byte for byte the same; with a new one it differs, the host tests must
+pass, and the pull request says to try the firmware on an FM-1 before merging. Until 22 December 2026 CLEANSWEEP was
+built with JieLi's closed toolchain, in the image's `:wolfi` (before 7 December, distroless's `cc-debian13`).
 
 ## Releases
 
@@ -58,5 +61,6 @@ The build is reproducible, so you can also rebuild it yourself and compare:
 
 Check the new release's signature or provenance where its project publishes one, wait out the cooldown, record the
 hash in `tools/toolchain.lock`, then run `tools/setup_toolchain.sh`, `tools/osv_scan.sh` and `tests/run_tests.sh`.
-For the build container, `docker buildx imagetools inspect ghcr.io/ocean/fm1-firmware-build-image:wolfi` gives the digest; a
-rebuild must give the same package byte for byte, then delete accepted findings the new image fixes.
+The build image's pin moves through `.github/workflows/build-image-update.yml`'s pull requests (above); by hand,
+`docker buildx imagetools inspect ghcr.io/ocean/fm1-firmware-build-image:llvm` gives the digest, and
+`tools/build_image_update.sh` runs the same checks.

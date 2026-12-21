@@ -86,9 +86,11 @@ its interfaces differ from V15's, and macOS asks once per Mac whether to allow t
     uv run tools/preview.py        # build/preview/start.gif: what a start looks like
     uv run tools/hw_check.py       # the package on emulated FM-1 hardware, about a minute
 
-`tools/setup_toolchain.sh` fetches the JieLi toolchain and AC79 SDK into `.toolchain/` and checks each against
-`tools/toolchain.lock` (ESTAMPIE's pins); `JIELI_TOOLCHAIN` and `AC79_SDK` point elsewhere. On macOS the tools run in
-the pinned container (Wolfi's glibc and C++ runtime, from github.com/ocean/fm1-firmware-build-image), with no network, so Docker must be running. Releases are built and signed by GitHub
+`tools/setup_toolchain.sh` fetches Python's packages and osv-scanner, each checked against `tools/toolchain.lock`.
+The compiler is Julius Vitkauskas's open [pi32v2-llvm](https://github.com/jvitkauskas/pi32v2-llvm): every tool runs in
+the pinned build image (github.com/ocean/fm1-firmware-build-image's `:llvm`, which also carries the SDK's three
+package files), natively on x86-64 and arm64, with no network, so Docker must be running. Nothing comes from JieLi or
+Gitee. Until 22 December 2026 CLEANSWEEP was built with JieLi's toolchain. Releases are built and signed by GitHub
 (`tools/release.sh`, `.github/workflows/release.yml`); [SECURITY.md](SECURITY.md) has how, and how to check one.
 
 `tools/hw_check.py` boots the built package on [shcherbakov7's emulator of the FM-1's
