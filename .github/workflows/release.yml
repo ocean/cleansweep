@@ -19,7 +19,7 @@ jobs:
     # @v1, not a commit: the hub gives its badge to this tag only (it promises never to move it; v1 is
     # 85a003ab455b1c074b0bd6d7c282c096a464b973), as ESTAMPIE uses it (zvenson/fm1-build#1 asks it to accept the
     # commit). What it can do here: write releases and sign, in this repository only; it is given no secrets.
-    uses: zvenson/fm1-build/.github/workflows/build.yml@v1   # zizmor: ignore[unpinned-uses]
+    uses: zvenson/fm1-build/.github/workflows/build.yml@v2   # zizmor: ignore[unpinned-uses]
     permissions:
       contents: write
       id-token: write
